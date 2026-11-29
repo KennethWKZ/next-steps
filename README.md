@@ -42,14 +42,15 @@ The plugin never sends a prompt itself. Sending hides the list.
 | `3` | suggestion 3 |
 | `1,2`, `1 2` or `12` | suggestions 1 and 2, one per line, in the order you typed |
 | `9` | all the suggestions |
+| `0` | nothing: the list hides, as `0` does on the Mac, and `/next` shows it again |
 
-Anything else goes through as you typed it, so `3.` or `option 3` reaches Claude as text. The session then shows what you sent (`next: typed "1,2"`) and one `next 1 sent: …` line for each suggestion swapped in.
+Anything else goes through as you typed it, so `3.` or `option 3` reaches Claude as text. The session then shows what you sent (`next: typed "1,2"`) and one `next 1 sent: …` line for each suggestion swapped in. A sent `0` never reaches Claude: the session shows `next: typed "0"` and `Prompt dropped by a hook`, and the `0` is cleared from the box.
 
 **Why it works this way.** Heeler's message box sends text through herdr's `agent.prompt`, which pastes it and then presses Enter; typing in Heeler's terminal view goes straight into the terminal. Either way the 1/2/3 keys of the list above the prompt never fire. So the plugin reads the prompt you sent and swaps the numbers for the suggestions before Claude sees it. Only your own sends are swapped, not prompts from other plugins, peer sessions or notifications.
 
 **Good to know**
 
-- Numbers swap only while a list is showing. After you send anything else, or press `0` on the Mac, a bare number goes through as text. `/next` shows the last list again.
+- Numbers swap only while a list is showing. After you send anything else, or send `0` (or press it on the Mac), a bare number goes through as text. `/next` shows the last list again.
 - A suggestion that is a slash command (`/name …`) can't be swapped in, because Claude Code has already decided the prompt is not a command. So the plugin drops what you sent (the session shows `Prompt dropped by a hook`) and sends your picks itself, in the order you typed: each slash command runs on its own, and plain suggestions next to each other go as one prompt. Each starts once the one before it is done, shown as `Prompt from the next-steps plugin`. If one can't be sent, it and every pick after it are printed, marked `not sent`, so you can copy them.
 - The list survives `/reload-plugins` on the Mac; `/clear` drops it.
 - The list rows are display only: they aren't saved in the transcript file, so `--resume` doesn't bring them back.

@@ -229,7 +229,7 @@ test('dismiss hides the list and /next shows it again', async ($, on) => {
   expect(run.text).toBe(
     [
       'Last suggestions shown above the prompt.',
-      'next steps (send 1, 2 or 3 to use one, several like 1,2, or 9 for all):',
+      'next steps (send 1, 2 or 3 to use one, several like 1,2, 9 for all, or 0 to hide):',
       '  1: run the tests you just wrote',
       '  2: do the same for the settings page',
       '  3: commit the change',
@@ -437,7 +437,7 @@ test('a pasted text with other characters types as usual', async ($, on) => {
 })
 
 const PLACED = { plugin: 'next-steps', surface: 'terminal', component: 'Placed' } as const
-const HEADER = 'next steps (send 1, 2 or 3 to use one, several like 1,2, or 9 for all):'
+const HEADER = 'next steps (send 1, 2 or 3 to use one, several like 1,2, 9 for all, or 0 to hide):'
 
 // The texts a placed row draws, top to bottom, with each suggestion's number
 // and text joined back as the person reads them ("  1: text").
@@ -591,12 +591,39 @@ test('anything but a bare 1-3 from the person goes through as typed', async ($, 
   await completeTurn($, 't1')
   await send($, '3.')
   await send($, 'option 3')
-  await send($, '0')
+  await send($, '00')
   await send($, '19')
   await send($, '1;2')
   await send($, '3', 'plugin')
   await send($, '9', 'peer')
-  expect(sent).toEqual(['3.', 'option 3', '0', '19', '1;2', '3', '9'])
+  await send($, '0', 'plugin')
+  expect(sent).toEqual(['3.', 'option 3', '00', '19', '1;2', '3', '9', '0'])
+})
+
+test('a sent 0 hides the list and is not sent; /next shows it again', async ($, on) => {
+  const clock = mock.clock(on)
+  const { box, sent, logs } = engine(on)
+  await completeTurn($, 't1')
+  logs.length = 0
+
+  const result = await send($, ' 0 ')
+  expect(result).toEqual({ drop: 'next-steps: 0 hid the list (/next shows it again)' })
+  expect(sent).toEqual([])
+  expect(logs).toEqual(['next: typed "0"'])
+  // The engine puts a dropped prompt back into the box; the 0 is cleared.
+  box.text = ' 0 '
+  await clock.settle()
+  expect(box.text).toBe('')
+
+  // Hidden: numbers go through as typed, a second 0 included.
+  await send($, '2')
+  await send($, '0')
+  expect(sent).toEqual(['2', '0'])
+
+  // /next brings it back, and numbers swap again.
+  await $.command.run({ command: 'next', args: '' } as never)
+  await send($, '1')
+  expect(sent.at(-1)).toBe('run the tests you just wrote')
 })
 
 test('a number past a short list goes through as typed', async ($, on) => {

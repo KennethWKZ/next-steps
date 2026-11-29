@@ -348,7 +348,7 @@ let picking: Promise<void> = Promise.resolve()
 
 // A whole prompt made only of list numbers, sent while the list is up, stands
 // for those suggestions (see the prompt.submit hook): "3", "1,2", "1 2", "12",
-// or "9" for all of them.
+// or "9" for all of them. A bare "0" hides the list.
 const SENT_NUMBERS = /^[1-3](?:[\s,]*[1-3])*$/
 
 // The suggestions a sent prompt picks, as indices in the order typed, each
@@ -372,9 +372,9 @@ function listLines(items: readonly Suggestion[]): string[] {
   const numbers = items.map((_, i) => String(i + 1))
   const how =
     numbers.length === 1
-      ? 'send 1 to use it'
+      ? 'send 1 to use it, or 0 to hide'
       : `send ${numbers.slice(0, -1).join(', ')} or ${numbers.at(-1)} to use one, ` +
-        `several like 1,2, or 9 for all`
+        `several like 1,2, 9 for all, or 0 to hide`
   return [`next steps (${how}):`, ...items.map((item, i) => `  ${i + 1}: ${item.prompt}`)]
 }
 
@@ -615,9 +615,11 @@ export const register: Register = (on, options) => {
   // command check has already run, so the model would get "/name" as plain
   // text): when one is picked, this prompt is dropped and the picks go out as
   // their own command runs and prompts, in the order typed (sendInOrder).
-  // "3." or "option 3" reaches Claude as typed.
+  // A bare "0" hides the list, as the band's 0 does on the Mac, and is dropped
+  // rather than sent. "3." or "option 3" reaches Claude as typed.
   on('prompt.submit', async ($, e, next) => {
     await restoring
+    const before = lastPrompt
     // What compare mode's small-model request sees as the last prompt.
     if (e.isMeta !== true && (e.origin.kind === 'composer' || e.origin.kind === 'bridge')) lastPrompt = e.text
     const current = offer
@@ -630,6 +632,17 @@ export const register: Register = (on, options) => {
       (e.origin.kind !== 'composer' && e.origin.kind !== 'bridge')
     ) {
       return next(e)
+    }
+    if (e.text.trim() === '0') {
+      // Never sent, so it is not the last prompt either.
+      lastPrompt = before
+      $.ui.log('next: typed "0"')
+      dismiss($)
+      const typed = e.text
+      $.clock.after(0, () => {
+        clearTyped($, typed).catch(error => $.ui.log(`could not clear the typed 0: ${String(error)}`, { to: 'debug' }))
+      })
+      return { drop: 'next-steps: 0 hid the list (/next shows it again)' }
     }
     const picks = sentPicks(e.text, current.items.length)
     if (picks === null || picks.length === 0) return next(e)
