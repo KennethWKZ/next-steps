@@ -14,7 +14,7 @@ next:
 
 ## Versions
 
-1.0.0 is this fork's first public release (tag `v1.0.0`); 1.0.1 (tag `v1.0.1`) stops subagent turns from triggering a list. 1.0.2 (tag `v1.0.2`) sends phone picks that include a slash command, in the order typed, instead of dropping them. 1.0.3 (tag `v1.0.3`) lets a phone send `0` to hide the list, adds the `logListForChat` option for Heeler's Chat view, and sends a prompt as typed if the number swap ever fails. Before it went public the fork was numbered 1.2.0 to 1.8.0 on top of upstream's 1.0.0; the history keeps those commits. Upstream's own version is still 1.0.0 too: the two install under different names (`next-steps@kennethwkz` here, `next-steps@claude-community` upstream).
+1.0.0 is this fork's first public release (tag `v1.0.0`); 1.0.1 (tag `v1.0.1`) stops subagent turns from triggering a list. 1.0.2 (tag `v1.0.2`) sends phone picks that include a slash command, in the order typed, instead of dropping them. 1.0.3 (tag `v1.0.3`) lets a phone send `0` to hide the list, adds the `logListForChat` option, and sends a prompt as typed if the number swap ever fails. Before it went public the fork was numbered 1.2.0 to 1.8.0 on top of upstream's 1.0.0; the history keeps those commits. Upstream's own version is still 1.0.0 too: the two install under different names (`next-steps@kennethwkz` here, `next-steps@claude-community` upstream).
 
 ## What the fork changes
 
@@ -53,7 +53,7 @@ Anything else goes through as you typed it, so `3.` or `option 3` reaches Claude
 - Numbers swap only while a list is showing. After you send anything else, or send `0` (or press it on the Mac), a bare number goes through as text. `/next` shows the last list again.
 - A suggestion that is a slash command (`/name …`) can't be swapped in, because Claude Code has already decided the prompt is not a command. So the plugin drops what you sent (the session shows `Prompt dropped by a hook`) and sends your picks itself, in the order you typed: each slash command runs on its own, and plain suggestions next to each other go as one prompt. Each starts once the one before it is done, shown as `Prompt from the next-steps plugin`. If one can't be sent, it and every pick after it are printed, marked `not sent`, so you can copy them.
 - The list survives `/reload-plugins` on the Mac; `/clear` drops it.
-- The list rows are display only: they aren't saved in the transcript file, so `--resume` doesn't bring them back, and Heeler's Chat view (built from that file) doesn't show them. Turn on `logListForChat` (see Options) to also write the list as log lines, which the file keeps.
+- The list rows are display only: they aren't saved in the transcript file, so `--resume` doesn't bring them back, and Heeler's Chat view doesn't show them: read the list in Heeler's terminal view. (`logListForChat` writes it into the file as log lines, but Heeler's Chat doesn't show those either.)
 
 ## Install
 
@@ -87,5 +87,5 @@ MIT (`LICENSE`), as the upstream plugin's `plugin.json` declares. next-steps was
 | `minAnswerChars` | `80` | Skip suggestions after answers shorter than this |
 | `suggestSkills` | `true` | Tell the suggester which skills and slash commands the session has |
 | `printSuggestions` | `true` | Also draw each new list in the transcript as one row (`$.ui.place`: header, then one suggestion per line), for a remote view of the pane (Heeler). Display only: the transcript file holds none and `--resume` brings none back; the last 20 lists are kept in `$.state`, so rows still draw after a reload. Falls back to log lines if the row can't be placed |
-| `logListForChat` | `false` | Also write each new list as log lines (`$.ui.log`, header then one suggestion per line). Log lines are saved in the transcript file as system notices, which placed rows are not, so a chat view built from that file (Heeler's Chat) can show the list. Works with `printSuggestions` off too. On the Mac the list then shows twice (the row and the log lines); a row that can't be placed is logged once |
+| `logListForChat` | `false` | Also write each new list as log lines (`$.ui.log`, header then one suggestion per line). Log lines are saved in the transcript file as system notices, which placed rows are not, for a chat view built from that file that shows system notices. Heeler's Chat doesn't show them, so this doesn't help there. Works with `printSuggestions` off too. On the Mac the list then shows twice (the row and the log lines); a row that can't be placed is logged once |
 | `cacheCheckTokens` | `20000` | The fork asks for low effort. If one fork writes at least this many tokens to the cache, and more than it reads, low effort made a second cache copy of the conversation (the model takes effort per request, not per message): low effort then stays off for the session (kept in `$.state`, so a reload doesn't retry it), with one line in the transcript |
