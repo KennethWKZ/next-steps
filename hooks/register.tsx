@@ -628,64 +628,86 @@ export const register: Register = (on, options) => {
   // their own command runs and prompts, in the order typed (sendInOrder).
   // A bare "0" hides the list, as the band's 0 does on the Mac, and is dropped
   // rather than sent. "3." or "option 3" reaches Claude as typed.
+  // This hook gates every prompt the person sends, so an error in the swap
+  // must never hold one: it falls back to sending the prompt as typed, with a
+  // line saying so. An error from next itself (later hooks, the engine) is not
+  // ours and passes through, so the prompt is never sent twice.
   on('prompt.submit', async ($, e, next) => {
-    await restoring
-    const before = lastPrompt
-    // What compare mode's small-model request sees as the last prompt.
-    if (e.isMeta !== true && (e.origin.kind === 'composer' || e.origin.kind === 'bridge')) lastPrompt = e.text
-    const current = offer
-    if (
-      view.kind !== 'offer' ||
-      current === null ||
-      e.command !== undefined ||
-      e.isMeta === true ||
-      e.attachments !== undefined ||
-      (e.origin.kind !== 'composer' && e.origin.kind !== 'bridge')
-    ) {
+    let forwarded = false
+    const pass = (event: Parameters<typeof next>[0]): ReturnType<typeof next> => {
+      forwarded = true
+      return next(event)
+    }
+    const swap = async () => {
+      await restoring
+      const before = lastPrompt
+      // What compare mode's small-model request sees as the last prompt.
+      if (e.isMeta !== true && (e.origin.kind === 'composer' || e.origin.kind === 'bridge')) lastPrompt = e.text
+      const current = offer
+      if (
+        view.kind !== 'offer' ||
+        current === null ||
+        e.command !== undefined ||
+        e.isMeta === true ||
+        e.attachments !== undefined ||
+        (e.origin.kind !== 'composer' && e.origin.kind !== 'bridge')
+      ) {
+        return pass(e)
+      }
+      if (e.text.trim() === '0') {
+        // Never sent, so it is not the last prompt either.
+        lastPrompt = before
+        $.ui.log('next: typed "0"')
+        dismiss($)
+        const typed = e.text
+        $.clock.after(0, () => {
+          clearTyped($, typed).catch(error => $.ui.log(`could not clear the typed 0: ${String(error)}`, { to: 'debug' }))
+        })
+        return { drop: 'next-steps: 0 hid the list (/next shows it again)' }
+      }
+      const picks = sentPicks(e.text, current.items.length)
+      if (picks === null || picks.length === 0) return pass(e)
+      // What was sent, before the swap: the transcript shows the swapped text as the prompt, so
+      // this is the only record of the raw input ("9" and "1,2,3" pick the same rows). Only
+      // digits, commas and whitespace reach here; JSON.stringify keeps a newline visible.
+      $.ui.log(`next: typed ${JSON.stringify(e.text.trim())}`)
+      const numbers = picks.map(index => index + 1).join(',')
+      const prompts = picks.map(index => current.items[index]?.prompt ?? '')
+      offer = { ...current, picked: current.picked.map((was, i) => was || picks.includes(i)) }
+      save($)
+      if (prompts.some(text => slashCommand(text) !== null)) {
+        // A slash command can't be swapped in here, so this prompt is dropped and
+        // the picks go out as their own submissions, in the order typed. They
+        // start from a clock.after dispatch: called inside this hook, which the
+        // turn waits on, $.command.run and $.prompt.submit reject.
+        const steps = sendSteps(picks, current.items)
+        for (const step of steps) $.ui.log(`next ${step.numbers} queued: ${step.line}`)
+        lastPrompt = prompts.join('\n')
+        const typed = e.text
+        $.clock.after(0, () => {
+          clearTyped($, typed)
+            .then(() => sendInOrder($, steps))
+            .catch(error => $.ui.log(`could not send the picks: ${String(error)}`, { to: 'debug' }))
+        })
+        return {
+          drop: picks.length === 1 ? `next-steps: ${numbers} runs as a slash command` : `next-steps: ${numbers} sent one after another`,
+        }
+      }
+      for (const [i, index] of picks.entries()) $.ui.log(`next ${index + 1} sent: ${prompts[i]}`)
+      lastPrompt = prompts.join('\n')
+      return pass({ ...e, text: lastPrompt })
+    }
+    try {
+      return await swap()
+    } catch (error) {
+      if (forwarded) throw error
+      try {
+        $.ui.log(`next: could not swap ${JSON.stringify(e.text.trim().slice(0, 40))}, sent as typed: ${String(error)}`)
+      } catch {
+        // Logging is best effort; the prompt still goes.
+      }
       return next(e)
     }
-    if (e.text.trim() === '0') {
-      // Never sent, so it is not the last prompt either.
-      lastPrompt = before
-      $.ui.log('next: typed "0"')
-      dismiss($)
-      const typed = e.text
-      $.clock.after(0, () => {
-        clearTyped($, typed).catch(error => $.ui.log(`could not clear the typed 0: ${String(error)}`, { to: 'debug' }))
-      })
-      return { drop: 'next-steps: 0 hid the list (/next shows it again)' }
-    }
-    const picks = sentPicks(e.text, current.items.length)
-    if (picks === null || picks.length === 0) return next(e)
-    // What was sent, before the swap: the transcript shows the swapped text as the prompt, so
-    // this is the only record of the raw input ("9" and "1,2,3" pick the same rows). Only
-    // digits, commas and whitespace reach here; JSON.stringify keeps a newline visible.
-    $.ui.log(`next: typed ${JSON.stringify(e.text.trim())}`)
-    const numbers = picks.map(index => index + 1).join(',')
-    const prompts = picks.map(index => current.items[index]?.prompt ?? '')
-    offer = { ...current, picked: current.picked.map((was, i) => was || picks.includes(i)) }
-    save($)
-    if (prompts.some(text => slashCommand(text) !== null)) {
-      // A slash command can't be swapped in here, so this prompt is dropped and
-      // the picks go out as their own submissions, in the order typed. They
-      // start from a clock.after dispatch: called inside this hook, which the
-      // turn waits on, $.command.run and $.prompt.submit reject.
-      const steps = sendSteps(picks, current.items)
-      for (const step of steps) $.ui.log(`next ${step.numbers} queued: ${step.line}`)
-      lastPrompt = prompts.join('\n')
-      const typed = e.text
-      $.clock.after(0, () => {
-        clearTyped($, typed)
-          .then(() => sendInOrder($, steps))
-          .catch(error => $.ui.log(`could not send the picks: ${String(error)}`, { to: 'debug' }))
-      })
-      return {
-        drop: picks.length === 1 ? `next-steps: ${numbers} runs as a slash command` : `next-steps: ${numbers} sent one after another`,
-      }
-    }
-    for (const [i, index] of picks.entries()) $.ui.log(`next ${index + 1} sent: ${prompts[i]}`)
-    lastPrompt = prompts.join('\n')
-    return next({ ...e, text: lastPrompt })
   })
 
   // A new turn (typed or otherwise) hides whatever was offered; the list

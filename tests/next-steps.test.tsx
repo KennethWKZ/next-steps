@@ -665,6 +665,20 @@ test('a sent 0 hides the list and is not sent; /next shows it again', async ($, 
   expect(sent.at(-1)).toBe('run the tests you just wrote')
 })
 
+test('an error inside the number swap sends the prompt as typed, with a line saying so', async ($, on) => {
+  const { sent, logs } = engine(on)
+  await completeTurn($, 't1')
+  logs.length = 0
+  // An event with no origin: reading e.origin.kind throws inside the swap.
+  const prompt = $.prompt as unknown as { submit: (e: unknown) => Promise<unknown> }
+  const result = await prompt.submit({ text: '3', wait: false })
+  await settle()
+  expect(sent).toEqual(['3'])
+  expect(result).toEqual({ text: '3' })
+  expect(logs.length).toBe(1)
+  expect(logs[0]).toMatch(/^next: could not swap "3", sent as typed: /)
+})
+
 test('a number past a short list goes through as typed', async ($, on) => {
   const { sent } = engine(on, JSON.stringify([{ label: 'commit', prompt: 'commit the change' }]))
   await completeTurn($, 't1')
