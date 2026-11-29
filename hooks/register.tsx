@@ -388,6 +388,16 @@ function listLines(items: readonly Suggestion[]): string[] {
   return [`next steps (${how}):`, ...items.map((item, i) => `  ${i + 1}: ${item.prompt}`)]
 }
 
+// /next's text: the header and each suggestion's short label first, then the
+// full prompts. A chat view that shortens command output to its first lines
+// (Heeler's Chat keeps about six) still shows every number and label; the
+// full text that each number sends follows for a view that shows it all.
+function nextLines(items: readonly Suggestion[]): string[] {
+  const [header = '', ...prompts] = listLines(items)
+  const labels = items.map((item, i) => `  ${i + 1}: ${item.label !== '' ? item.label : clean(item.prompt, LABEL_MAX)}`)
+  return [header, ...labels, 'What each number sends:', ...prompts]
+}
+
 function queue(work: () => Promise<void> | void): void {
   picking = picking.then(work).catch(() => undefined)
 }
@@ -613,7 +623,7 @@ export const register: Register = (on, options) => {
     }
     show($, { kind: 'offer' })
     return {
-      text: ['Last suggestions shown above the prompt.', ...listLines(offer.items)].join('\n'),
+      text: nextLines(offer.items).join('\n'),
       isTextDisplayOnly: true,
     }
   })

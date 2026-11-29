@@ -228,8 +228,11 @@ test('dismiss hides the list and /next shows it again', async ($, on) => {
   const run = await $.command.run({ command: 'next', args: '' } as never)
   expect(run.text).toBe(
     [
-      'Last suggestions shown above the prompt.',
       'next steps (send 1, 2 or 3 to use one, several like 1,2, 9 for all, or 0 to hide):',
+      '  1: run the tests',
+      '  2: same for settings',
+      '  3: commit',
+      'What each number sends:',
       '  1: run the tests you just wrote',
       '  2: do the same for the settings page',
       '  3: commit the change',
@@ -258,6 +261,28 @@ test('sending hides the list, /next brings it back with picks marked', async ($,
   expect(await shown.find({ key: 'pick-1' })).toBeDefined()
   expect(await shown.find({ text: '(added)' })).toBeDefined()
   await shown.unmount()
+})
+
+test('/next puts every number and short label in its first lines, for a chat view that cuts output short', async ($, on) => {
+  const long = 'x'.repeat(300)
+  engine(
+    on,
+    JSON.stringify([
+      { label: 'first', prompt: `first ${long}` },
+      { label: '', prompt: `second ${long}` },
+      { label: 'third', prompt: `third ${long}` },
+    ]),
+  )
+  await completeTurn($, 't1')
+  const run = await $.command.run({ command: 'next', args: '' } as never)
+  const lines = String(run.text).split('\n')
+  // Header and the three labels come first, each short; a label left empty falls back to the prompt, cut.
+  expect(lines.slice(1, 4)).toEqual(['  1: first', `  2: second ${'x'.repeat(40)}…`, '  3: third'])
+  for (const line of lines.slice(0, 4)) expect(line.length).toBeLessThanOrEqual(90)
+  // The full prompts follow.
+  expect(lines[4]).toBe('What each number sends:')
+  expect(lines[5]).toBe(`  1: first ${long}`)
+  expect(lines.length).toBe(8)
 })
 
 test('/next with nothing offered yet says so', async $ => {
