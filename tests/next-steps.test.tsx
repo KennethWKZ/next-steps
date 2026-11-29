@@ -487,6 +487,45 @@ test('a new list is placed as one transcript row: header, then each suggestion o
   ])
 })
 
+const LIST_LOG_LINES = [
+  HEADER,
+  '  1: run the tests you just wrote',
+  '  2: do the same for the settings page',
+  '  3: commit the change',
+]
+
+test('logListForChat also logs the list, one entry per line, after the placed row', { options: { logListForChat: true } }, async ($, on) => {
+  const places: string[] = []
+  const { logs } = engine(on, SUGGESTIONS, [], undefined, 'session-1', { places })
+  await completeTurn($, 't1')
+  expect(places).toEqual(['l-t1'])
+  expect(logs).toEqual(LIST_LOG_LINES)
+})
+
+test('logListForChat logs the list once when the row cannot be placed', { options: { logListForChat: true } }, async ($, on) => {
+  const { logs } = engine(on, SUGGESTIONS, [], undefined, 'session-1', { placeFails: true })
+  await completeTurn($, 't1')
+  // A failing hook comes back through the engine's error path, later than a settle.
+  for (let i = 0; i < 50 && logs.length < 4; i++) await settle()
+  // A few more rounds, so a second copy of the list would have landed too.
+  for (let i = 0; i < 10; i++) await settle()
+  expect(logs).toEqual(LIST_LOG_LINES)
+})
+
+test('logListForChat logs the list even with printSuggestions off', { options: { logListForChat: true, printSuggestions: false } }, async ($, on) => {
+  const places: string[] = []
+  const { logs } = engine(on, SUGGESTIONS, [], undefined, 'session-1', { places })
+  await completeTurn($, 't1')
+  expect(places).toEqual([])
+  expect(logs).toEqual(LIST_LOG_LINES)
+})
+
+test('logListForChat logs nothing when there is nothing to suggest', { options: { logListForChat: true } }, async ($, on) => {
+  const { logs } = engine(on, '[]')
+  await completeTurn($, 't1')
+  expect(logs).toEqual([])
+})
+
 test("another plugin's row, or a row whose list is gone, draws nothing from this plugin", async ($, on) => {
   engine(on, SUGGESTIONS, [], undefined, 'session-1', { places: [] })
   await completeTurn($, 't1')

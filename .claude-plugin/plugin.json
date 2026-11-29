@@ -35,6 +35,13 @@
       "required": false,
       "default": true
     },
+    "logListForChat": {
+      "type": "boolean",
+      "title": "Log suggestions for a chat view",
+      "description": "Also write each new list as log lines, one per line, which the transcript file keeps, so a chat view built from that file (Heeler's Chat) can show it. On the Mac the list then shows twice.",
+      "required": false,
+      "default": false
+    },
     "cacheCheckTokens": {
       "type": "number",
       "title": "Cache write that turns low effort off",

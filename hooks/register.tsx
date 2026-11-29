@@ -217,18 +217,28 @@ function rowId(kind: 'l' | 'c', turnId: string): string {
 
 // Keeps the lines for their row, then places the row. If placing fails
 // outright, the lines go to the transcript as log lines instead.
-async function placeList($: EngineInterface, turnId: string, items: readonly Suggestion[]): Promise<void> {
-  await placeLines($, rowId('l', turnId), listLines(items))
+// Each returns false when placing failed and the lines went out as log lines.
+async function placeList($: EngineInterface, turnId: string, items: readonly Suggestion[]): Promise<boolean> {
+  return placeLines($, rowId('l', turnId), listLines(items))
 }
 
-async function placeLines($: EngineInterface, id: string, lines: string[]): Promise<void> {
+async function placeLines($: EngineInterface, id: string, lines: string[]): Promise<boolean> {
   try {
     await update($, placedLists, kept => [...kept.filter(list => list.id !== id), { id, lines }].slice(-PLACED_KEEP))
     await $.ui.place({ id })
+    return true
   } catch (error) {
     $.ui.log(`could not place the list: ${String(error)}`, { to: 'debug' })
     for (const line of lines) $.ui.log(line)
+    return false
   }
+}
+
+// logListForChat: the list as log lines too, one entry per line. Log lines are
+// saved in the transcript file (as system notices), which a chat view built
+// from that file (Heeler's Chat) reads; placed rows are not saved there.
+function logList($: EngineInterface, items: readonly Suggestion[]): void {
+  for (const line of listLines(items)) $.ui.log(line)
 }
 let lowEffortOffFor: string | null = null
 // The read-back at session.start; prompt.submit and /next wait for it, so a number sent right after a reload sees the stored list.
@@ -542,6 +552,7 @@ export const register: Register = (on, options) => {
   const minTurnChars = typeof options?.minAnswerChars === 'number' ? options.minAnswerChars : 80
   const suggestsSkills = options?.suggestSkills !== false
   const printsList = options?.printSuggestions !== false
+  const logsListForChat = options?.logListForChat === true
   const cacheCheckTokens =
     typeof options?.cacheCheckTokens === 'number' && options.cacheCheckTokens > 0 ? options.cacheCheckTokens : 20000
 
@@ -828,11 +839,14 @@ export const register: Register = (on, options) => {
       show($, items.length === 0 ? { kind: 'hidden' } : { kind: 'offer' })
       if (items[0] !== undefined) void $.prompt.suggest({ text: items[0].prompt }).catch(() => undefined)
       // The compare block already lists the fork's suggestions under their numbers.
+      let logged = false
       if (haikuRun !== null) await printCompare()
       // One entry per line: $.ui.log keeps an entry to one line and turns a
       // line break inside it into U+FFFD (seen live 2026-11-21), so a joined
       // list shows as one run-on line.
-      else if (printsList && items.length > 0) await placeList($, turnId, items)
+      else if (printsList && items.length > 0) logged = !(await placeList($, turnId, items))
+      // A failed place already logged the list's lines.
+      if (logsListForChat && items.length > 0 && !logged) logList($, items)
     })()
     return result
   })
